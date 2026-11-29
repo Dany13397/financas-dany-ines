@@ -862,10 +862,10 @@
           <div class="card" style="cursor:pointer" onclick="showGuestList('nao')"><div class="card-label">❌ Não vêm</div><div class="card-value" style="color:var(--red)" id="gs-nao">0</div></div>
         </div>
         <div class="cards-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:20px">
-          <div class="card"><div class="card-label">👨 Adultos</div><div class="card-value" id="gs-adultos">0</div></div>
-          <div class="card"><div class="card-label">🧒 Crianças</div><div class="card-value" id="gs-criancas">0</div></div>
-          <div class="card"><div class="card-label">👶 Bebés</div><div class="card-value" id="gs-bebes">0</div></div>
-          <div class="card"><div class="card-label">🍽️ Pagantes</div><div class="card-value" style="color:var(--accent)" id="gs-pagantes">0</div><div class="card-sub">adulto=1 · 2 crianças=1 · 2 staff=1 · bebé=0</div></div>
+          <div class="card" style="cursor:pointer" onclick="showGuestList('adulto')"><div class="card-label">👨 Adultos</div><div class="card-value" id="gs-adultos">0</div></div>
+          <div class="card" style="cursor:pointer" onclick="showGuestList('crianca')"><div class="card-label">🧒 Crianças</div><div class="card-value" id="gs-criancas">0</div></div>
+          <div class="card" style="cursor:pointer" onclick="showGuestList('bebe')"><div class="card-label">👶 Bebés</div><div class="card-value" id="gs-bebes">0</div></div>
+          <div class="card" style="cursor:pointer" onclick="showGuestList('pagantes')"><div class="card-label">🍽️ Pagantes</div><div class="card-value" style="color:var(--accent)" id="gs-pagantes">0</div><div class="card-sub">adulto=1 · 2 crianças=1 · 2 staff=1 · bebé=0</div></div>
         </div>
         <!-- Toggle vista -->
         <div style="display:flex;gap:8px;margin-bottom:16px">
@@ -2967,20 +2967,35 @@ function switchGuestView(view) {
   if (view === 'all') renderAllGuests();
 }
 
-function showGuestList(estado) {
-  const titles = { confirmado: '✅ Confirmados', pendente: '⏳ Pendentes', nao: '❌ Não vêm' };
+function showGuestList(filtro) {
+  const titles = { confirmado: '✅ Confirmados', pendente: '⏳ Pendentes', nao: '❌ Não vêm',
+                   adulto: '👨 Adultos', crianca: '🧒 Crianças', bebe: '👶 Bebés', pagantes: '🍽️ Pagantes' };
   const guests = weddingConfig.guests || EMPTY_GUESTS();
   const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
   const tipoLbl = { adulto: 'Adulto', crianca: 'Criança', bebe: 'Bebé' };
-  let total = 0;
+  const presencaFiltros = ['confirmado', 'pendente', 'nao'];
+  const match = (c, p) => {
+    if (presencaFiltros.includes(filtro)) return (p.presenca || 'pendente') === filtro;
+    if (filtro === 'pagantes') return calcPagantes(c.key, p.tipo) > 0;
+    return p.tipo === filtro;
+  };
+  const extra = (c, p) => {
+    if (filtro === 'pagantes') { const v = calcPagantes(c.key, p.tipo); return v === 0.5 ? '½' : v; }
+    return tipoLbl[p.tipo] || '';
+  };
+  let total = 0, soma = 0;
   const html = WEDDING_GUEST_CATS.map(c => {
-    const list = (guests[c.key] || []).filter(p => (p.presenca || 'pendente') === estado);
+    const list = (guests[c.key] || []).filter(p => match(c, p));
     if (!list.length) return '';
     total += list.length;
+    soma += list.reduce((s, p) => s + calcPagantes(c.key, p.tipo), 0);
     return `<div style="margin-bottom:12px"><div style="font-weight:600;color:var(--text);margin-bottom:4px">${c.label} (${list.length})</div>` +
-      list.map(p => `<div style="padding:5px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between"><span>${esc(p.nome)}</span><span style="font-size:11px">${tipoLbl[p.tipo] || ''}</span></div>`).join('') + '</div>';
+      list.map(p => `<div style="padding:5px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between"><span>${esc(p.nome)}</span><span style="font-size:11px">${extra(c, p)}</span></div>`).join('') + '</div>';
   }).join('');
-  showInfo(`${titles[estado]} (${total})`, html || 'Ninguém nesta lista.');
+  const titulo = filtro === 'pagantes'
+    ? `${titles[filtro]} (${soma % 1 === 0 ? soma : soma.toFixed(1)} · ${total} pessoas)`
+    : `${titles[filtro]} (${total})`;
+  showInfo(titulo, html || 'Ninguém nesta lista.');
 }
 
 function calcPagantes(cat, tipo) {
