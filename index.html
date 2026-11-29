@@ -937,7 +937,7 @@
           <h3>➕ Nova Tarefa</h3>
           <div class="form-grid">
             <div class="form-group"><label>Descrição</label><input type="text" id="tk-nome" placeholder="ex: Contratar fotógrafo" autocapitalize="sentences" autocorrect="off" spellcheck="false" enterkeyhint="done" onkeydown="if(event.key==='Enter')addTask()"></div>
-            <div class="form-group"><label>Data Limite</label><input type="date" id="tk-data"></div>
+            <div class="form-group"><label>Data Limite</label><input type="text" id="tk-data" placeholder="dd/mm/aaaa" inputmode="numeric" maxlength="10" autocomplete="off" oninput="maskDataBR(this)"></div>
             <div class="form-group" style="justify-content:flex-end"><label>&nbsp;</label><button class="btn" onclick="addTask()">➕ Adicionar</button></div>
           </div>
         </div>
@@ -3958,14 +3958,34 @@ async function loadTasks() {
 
 async function addTask() {
   const nome = document.getElementById('tk-nome').value.trim();
-  const data = document.getElementById('tk-data').value;
+  const dataRaw = document.getElementById('tk-data').value.trim();
+  const data = brToISO(dataRaw);
   if (!nome) return;
+  if (dataRaw && !data) { alert('Data inválida. Usa o formato dia/mês/ano (ex: 25/12/2026).'); return; }
   if (!weddingConfig.tasks) weddingConfig.tasks = [];
   weddingConfig.tasks.push({ nome, data, done: false });
   document.getElementById('tk-nome').value = '';
   document.getElementById('tk-data').value = '';
   await saveWeddingConfig();
   renderTasksTab();
+}
+
+// Datas das tarefas: mostradas como dd/mm/aaaa, guardadas como aaaa-mm-dd
+function isoToBR(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+function brToISO(br) {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((br || '').trim());
+  if (!m) return '';
+  const d = +m[1], mo = +m[2], y = +m[3];
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return '';
+  return `${m[3]}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+}
+function maskDataBR(el) {
+  const v = el.value.replace(/\D/g, '').slice(0, 8);
+  el.value = v.length > 4 ? `${v.slice(0,2)}/${v.slice(2,4)}/${v.slice(4)}` : v.length > 2 ? `${v.slice(0,2)}/${v.slice(2)}` : v;
 }
 
 async function toggleTask(i) {
@@ -4001,7 +4021,7 @@ function openEditTask(i) {
       </div>
       <div style="margin-bottom:20px">
         <label style="font-size:12px;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:6px">Data Limite</label>
-        <input id="edit-task-data" type="date" value="${t.data||''}"
+        <input id="edit-task-data" type="text" placeholder="dd/mm/aaaa" inputmode="numeric" maxlength="10" autocomplete="off" oninput="maskDataBR(this)" value="${isoToBR(t.data)}"
           style="width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text);font-size:14px;outline:none">
       </div>
       <div style="display:flex;gap:10px">
@@ -4019,8 +4039,10 @@ function openEditTask(i) {
 
 async function saveEditTask(i) {
   const nome = document.getElementById('edit-task-nome')?.value.trim();
-  const data = document.getElementById('edit-task-data')?.value || '';
+  const dataRaw = (document.getElementById('edit-task-data')?.value || '').trim();
+  const data = brToISO(dataRaw);
   if (!nome) return;
+  if (dataRaw && !data) { alert('Data inválida. Usa o formato dia/mês/ano (ex: 25/12/2026).'); return; }
   weddingConfig.tasks[i].nome = nome;
   weddingConfig.tasks[i].data = data;
   document.getElementById('edit-task-modal')?.remove();
@@ -4051,7 +4073,7 @@ function renderTasksTab() {
   const list  = document.getElementById('tk-list');
   list.innerHTML = sorted.map(t => {
     const atrasada  = !t.done && t.data && t.data < hoje;
-    const dataLabel = t.data ? new Date(t.data+'T12:00').toLocaleDateString('pt-PT',{day:'numeric',month:'short',year:'numeric'}) : '';
+    const dataLabel = t.data ? new Date(t.data+'T12:00').toLocaleDateString('pt-PT',{day:'2-digit',month:'2-digit',year:'numeric'}) : '';
     return `
       <div style="display:flex;align-items:center;gap:10px;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;${t.done?'opacity:.5':''}">
         <button onclick="toggleTask(${t.i})" style="background:${t.done?'var(--green)':'var(--surface2)'};border:2px solid ${t.done?'var(--green)':'var(--border)'};border-radius:50%;width:24px;height:24px;cursor:pointer;flex-shrink:0;color:white;font-size:13px">${t.done?'✓':''}</button>
@@ -4086,7 +4108,7 @@ function renderWeddingAlerts() {
     ${upcoming.map(t => {
       const cor = t.dias < 0 ? 'var(--red)' : t.dias <= 30 ? 'var(--red)' : t.dias <= 60 ? 'var(--yellow)' : 'var(--text2)';
       const label = t.dias < 0 ? `⚠️ Atrasada ${Math.abs(t.dias)}d` : t.dias === 0 ? '🔴 Hoje!' : `${t.dias} dias`;
-      const dataStr = new Date(t.data+'T12:00').toLocaleDateString('pt-PT',{day:'numeric',month:'short'});
+      const dataStr = new Date(t.data+'T12:00').toLocaleDateString('pt-PT',{day:'2-digit',month:'2-digit',year:'numeric'});
       return `<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border)">
         <div style="font-size:13px;flex:1;padding-right:12px">${t.nome}</div>
         <div style="text-align:right;flex-shrink:0">
