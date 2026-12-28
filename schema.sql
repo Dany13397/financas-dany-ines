@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS entries (
   date        TEXT NOT NULL UNIQUE,   -- formato "2024-01"
   assets      JSONB NOT NULL DEFAULT '{}',
   summary     JSONB NOT NULL DEFAULT '{}',
+  nota        TEXT DEFAULT '',        -- nota opcional do mês
   created_at  TIMESTAMPTZ DEFAULT NOW(),
   updated_at  TIMESTAMPTZ DEFAULT NOW()
 );
@@ -31,6 +32,8 @@ CREATE INDEX IF NOT EXISTS entries_date_idx ON entries(date);
 CREATE OR REPLACE TRIGGER entries_updated_at
   BEFORE UPDATE ON entries
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS nota TEXT DEFAULT '';
 
 ALTER TABLE entries ENABLE ROW LEVEL SECURITY;
 

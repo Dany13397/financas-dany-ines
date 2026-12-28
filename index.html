@@ -1876,7 +1876,11 @@ async function saveEntry() {
   };
 
   const nota = document.getElementById('f-nota').value.trim();
-  const { error } = await sb.from('entries').upsert({ date, assets, summary, nota }, { onConflict: 'date' });
+  let { error } = await sb.from('entries').upsert({ date, assets, summary, nota }, { onConflict: 'date' });
+  // Se a coluna 'nota' ainda não existir no Supabase, gravar sem a nota
+  if (error && /nota/.test(error.message || '')) {
+    ({ error } = await sb.from('entries').upsert({ date, assets, summary }, { onConflict: 'date' }));
+  }
 
   btn.disabled = false; btn.textContent = '💾 Guardar Registo';
   if (error) {
@@ -2105,7 +2109,7 @@ async function syncFromExcel() {
             sm['Ganho/Perda Casa Total Mensal'] = { ines: r2h(atual.total - ant.total), dany: null };
           }
           if (JSON.stringify(sm) !== JSON.stringify(e.summary)) {
-            const { error: errR } = await sb.from('entries').upsert({ date: e.date, assets: e.assets, summary: sm, nota: e.nota || '' }, { onConflict: 'date' });
+            const { error: errR } = await sb.from('entries').update({ summary: sm }).eq('date', e.date);
             if (errR) throw new Error(`Falha ao atualizar ${e.date} no Supabase: ${errR.message}`);
           }
         }

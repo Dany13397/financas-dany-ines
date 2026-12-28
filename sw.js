@@ -1,4 +1,4 @@
-const CACHE = 'financas-v11';
+const CACHE = 'financas-v12';
 
 self.addEventListener('install', e => { self.skipWaiting(); });
 
