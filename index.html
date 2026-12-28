@@ -2038,7 +2038,13 @@ async function syncFromExcel() {
         const r2 = n => Math.round(n * 100) / 100;
         summary[key] = { ines: r2((summary[key].ines ?? 0) + ni), dany: r2((summary[key].dany ?? 0) + nd) };
       };
-      addInd('Total Individual', (t212Inv.ines||0) + (t212Cash.ines||0), (t212Inv.dany||0) + (t212Cash.dany||0));
+      // Totais calculados a partir dos ativos (as fórmulas do Excel têm erros: XTB contada 2×,
+      // Trust Wallet e CGD Pensões esquecidas, Conta Conjunta somada). 'Conta Conjunta' é informativa.
+      const somaPessoa = p => Object.entries(assets).filter(([k]) => k !== 'Conta Conjunta').reduce((t, [, v]) => t + (v[p] || 0), 0);
+      const r2t = n => Math.round(n * 100) / 100;
+      const totI = r2t(somaPessoa('ines')), totD = r2t(somaPessoa('dany'));
+      summary['Total Individual'] = { ines: totI, dany: totD };
+      summary['Total juntos']     = { ines: r2t(totI + totD), dany: null };
       addInd('Dinheiro possivel casa individual', t212Cash.ines||0, t212Cash.dany||0);
       addInd('Dinheiro investido individual (não possível casa)', t212Inv.ines||0, t212Inv.dany||0);
       // Ganho/Perda mensal: variação da parte da Trading 212 (dinheiro) face ao mês anterior
