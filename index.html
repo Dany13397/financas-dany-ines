@@ -1269,10 +1269,12 @@ function splitJoint(total) {
   const ines = Math.round(total / 2 * 100) / 100;
   return { ines, dany: Math.round((total - ines) * 100) / 100 };
 }
-const CASA_ASSET_KEYS = ['Conta à Ordem', 'Conta Poupança', 'Certificados de Aforro', 'Trade Republic (Saldo)', 'Trading 212 (Dinheiro)'];
+// Dinheiro "para casa" de uma pessoa (Certificados de Aforro contam como investimento)
+const casaIndividual = (assets, p) => CASA_ASSET_KEYS.reduce((t, k) => t + (assets?.[k]?.[p] || 0), 0);
+const CASA_ASSET_KEYS = ['Conta à Ordem', 'Conta Poupança', 'Trade Republic (Saldo)', 'Trading 212 (Dinheiro)'];
 const INVEST_ASSET_KEYS = {
-  ines: ['Trade Republic (Carteira)', 'PPR', 'Ações Accenture', 'XTB', 'Trading 212 (Investimento)', 'CGD Pensões'],
-  dany: ['Trade Republic (Carteira)', 'PPR', 'Ações Accenture', 'DEGIRO', 'XTB', 'Trust Wallet', 'Trading 212 (Investimento)']
+  ines: ['Certificados de Aforro', 'Trade Republic (Carteira)', 'PPR', 'Ações Accenture', 'XTB', 'Trading 212 (Investimento)', 'CGD Pensões'],
+  dany: ['Certificados de Aforro', 'Trade Republic (Carteira)', 'PPR', 'Ações Accenture', 'DEGIRO', 'XTB', 'Trust Wallet', 'Trading 212 (Investimento)']
 };
 
 function showCasaBreakdown(person) {
@@ -1347,11 +1349,11 @@ function initInfoButtons() {
       'Visão geral do patrimônio do Dany: total, quanto está destinado à casa, e a divisão entre dinheiro líquido (mobilizável) e investimentos de longo prazo.'],
     // ── Dashboard — sub-items das person cards ─────────────────
     ['dash-ines-liquido', 'Líquido — Inês',
-      'Dinheiro da Inês disponível para casa: contas à ordem + poupança + conta conjunta + certificados de aforro + saldo Trade Republic. Este valor é mobilizável a curto prazo.'],
+      'Dinheiro da Inês disponível para casa: contas à ordem + poupança + saldo Trade Republic + metade do dinheiro da Trading 212. Os certificados de aforro contam como investimento.'],
     ['dash-ines-investido', 'Investido — Inês',
       'Dinheiro da Inês em investimentos de longo prazo (PPR, ações Accenture, Trade Republic carteira, CGD Pensões). Não está facilmente acessível para a casa.'],
     ['dash-dany-liquido', 'Líquido — Dany',
-      'Dinheiro do Dany disponível para casa: contas à ordem + poupança + certificados de aforro + saldo Trade Republic. Este valor é mobilizável a curto prazo.'],
+      'Dinheiro do Dany disponível para casa: contas à ordem + poupança + saldo Trade Republic + metade do dinheiro da Trading 212. Os certificados de aforro contam como investimento.'],
     ['dash-dany-investido', 'Investido — Dany',
       'Dinheiro do Dany em investimentos de longo prazo (PPR, ações, Trade Republic carteira, DEGIRO, XTB, Trust Wallet). Não está facilmente acessível para a casa.'],
     // ── Dashboard — savings rate card ─────────────────────────
@@ -1861,8 +1863,8 @@ async function saveEntry() {
   const DANY_KEYS = ['Conta à Ordem','Conta Poupança','Certificados de Aforro','Trade Republic (Carteira)','Trade Republic (Saldo)','PPR','Ações Accenture','DEGIRO','XTB','Trust Wallet','Trading 212 (Investimento)','Trading 212 (Dinheiro)'];
   const inesTotal = INES_KEYS.reduce((s,k) => s+(assets[k]?.ines||0), 0);
   const danyTotal = DANY_KEYS.reduce((s,k) => s+(assets[k]?.dany||0), 0);
-  const casaInes = (assets['Conta à Ordem']?.ines||0)+(assets['Conta Poupança']?.ines||0)+(assets['Certificados de Aforro']?.ines||0)+(assets['Trade Republic (Saldo)']?.ines||0)+(assets['Trading 212 (Dinheiro)']?.ines||0);
-  const casaDany = (assets['Conta à Ordem']?.dany||0)+(assets['Conta Poupança']?.dany||0)+(assets['Certificados de Aforro']?.dany||0)+(assets['Trade Republic (Saldo)']?.dany||0)+(assets['Trading 212 (Dinheiro)']?.dany||0);
+  const casaInes = casaIndividual(assets, 'ines');
+  const casaDany = casaIndividual(assets, 'dany');
 
   const summary = {
     'Total juntos':                    { ines: inesTotal+danyTotal, dany: null },
@@ -1991,9 +1993,9 @@ async function syncFromExcel() {
 
     const relatorio = [];
 
-    // Dinheiro da Trading 212 do mês anterior (para o Ganho/Perda mensal)
+    // Dinheiro para casa individual do mês anterior (para o Ganho/Perda mensal), na definição atual
     const _antes = allData.filter(d => d.date < mesesCols[0].date).slice(-1)[0];
-    let prevT212Cash = _antes ? ((_antes.assets?.['Trading 212 (Dinheiro)']?.ines || 0) + (_antes.assets?.['Trading 212 (Dinheiro)']?.dany || 0)) : null;
+    let prevCasa = _antes ? { ines: casaIndividual(_antes.assets, 'ines'), dany: casaIndividual(_antes.assets, 'dany') } : null;
     for (const mc of mesesCols) {
       const assets = {}, summary = {};
       const debugHits = [];
@@ -2029,32 +2031,25 @@ async function syncFromExcel() {
         }
       }
 
-      // O Excel soma a Trading 212 nos totais conjuntos mas não nos individuais:
-      // acrescentar a metade de cada um aos totais individuais.
-      const t212Inv  = splitJoint(((assets['Trading 212 (Investimento)']?.ines) ?? 0) + ((assets['Trading 212 (Investimento)']?.dany) ?? 0));
-      const t212Cash = splitJoint(((assets['Trading 212 (Dinheiro)']?.ines) ?? 0) + ((assets['Trading 212 (Dinheiro)']?.dany) ?? 0));
-      const addInd = (key, ni, nd) => {
-        if (!summary[key]) return;
-        const r2 = n => Math.round(n * 100) / 100;
-        summary[key] = { ines: r2((summary[key].ines ?? 0) + ni), dany: r2((summary[key].dany ?? 0) + nd) };
-      };
       // Totais calculados a partir dos ativos (as fórmulas do Excel têm erros: XTB contada 2×,
       // Trust Wallet e CGD Pensões esquecidas, Conta Conjunta somada). 'Conta Conjunta' é informativa.
-      const somaPessoa = p => Object.entries(assets).filter(([k]) => k !== 'Conta Conjunta').reduce((t, [, v]) => t + (v[p] || 0), 0);
       const r2t = n => Math.round(n * 100) / 100;
+      const somaPessoa = p => Object.entries(assets).filter(([k]) => k !== 'Conta Conjunta').reduce((t, [, v]) => t + (v[p] || 0), 0);
       const totI = r2t(somaPessoa('ines')), totD = r2t(somaPessoa('dany'));
       summary['Total Individual'] = { ines: totI, dany: totD };
       summary['Total juntos']     = { ines: r2t(totI + totD), dany: null };
-      addInd('Dinheiro possivel casa individual', t212Cash.ines||0, t212Cash.dany||0);
-      addInd('Dinheiro investido individual (não possível casa)', t212Inv.ines||0, t212Inv.dany||0);
-      // Ganho/Perda mensal: variação da parte da Trading 212 (dinheiro) face ao mês anterior
-      const prevCash = prevT212Cash ?? 0, curCash = (t212Cash.ines||0) + (t212Cash.dany||0);
-      const dCash = splitJoint(curCash - prevCash);
-      addInd('Ganho/Perda Casa Individual Mensal', dCash.ines||0, dCash.dany||0);
+      // Secções individuais: "casa" = contas, poupança, TR saldo e Trading 212 dinheiro;
+      // tudo o resto (incl. Certificados de Aforro) é investimento.
+      const casaI = r2t(casaIndividual(assets, 'ines')), casaD = r2t(casaIndividual(assets, 'dany'));
+      summary['Dinheiro possivel casa individual'] = { ines: casaI, dany: casaD };
+      summary['Dinheiro investido individual (não possível casa)'] = { ines: r2t(totI - casaI), dany: r2t(totD - casaD) };
+      summary['Ganho/Perda Casa Individual Mensal'] = prevCasa
+        ? { ines: r2t(casaI - prevCasa.ines), dany: r2t(casaD - prevCasa.dany) }
+        : (summary['Ganho/Perda Casa Individual Mensal'] || { ines: null, dany: null });
 
       const numAtivos = Object.keys(assets).length;
       if (numAtivos < 3) continue;
-      prevT212Cash = curCash;
+      prevCasa = { ines: casaI, dany: casaD };
 
       const jaExistia = datasExistentes.has(mc.date);
       const entradaAnterior = allData.find(d => d.date === mc.date);
