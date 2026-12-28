@@ -1270,6 +1270,9 @@ const jointVal = a => (a?.ines || 0) + (a?.dany || 0); // tolera registos antigo
 // Dinheiro "para casa" de uma pessoa (Certificados de Aforro contam como investimento)
 const casaIndividual = (assets, p) => CASA_ASSET_KEYS.reduce((t, k) => t + (assets?.[k]?.[p] || 0), 0);
 const CASA_ASSET_KEYS = ['Conta à Ordem', 'Conta Poupança', 'Trade Republic (Saldo)'];
+// Dinheiro total para casa: contas, poupança e TR saldo dos dois + dinheiro da Trading 212 (conjunta).
+// Certificados de Aforro são investimento.
+const casaTotal = assets => casaIndividual(assets, 'ines') + casaIndividual(assets, 'dany') + jointVal(assets?.['Trading 212 (Dinheiro)']);
 const INVEST_ASSET_KEYS = {
   ines: ['Certificados de Aforro', 'Trade Republic (Carteira)', 'PPR', 'Ações Accenture', 'XTB', 'CGD Pensões'],
   dany: ['Certificados de Aforro', 'Trade Republic (Carteira)', 'PPR', 'Ações Accenture', 'DEGIRO', 'XTB', 'Trust Wallet']
@@ -1368,7 +1371,7 @@ function initInfoButtons() {
     ['chart-total-time', 'Patrimônio Total ao Longo do Tempo',
       'Evolução do valor total de todos os ativos de Inês e Dany combinados. Permite ver a tendência de crescimento global do vosso patrimônio.'],
     ['chart-casa-time', 'Dinheiro para Casa vs Objetivo',
-      'Evolução do dinheiro disponível para comprar casa — inclui contas à ordem, poupança, conjunta, certificados de aforro e saldo Trade Republic. Exclui PPR, ações e outros investimentos de longo prazo. A linha vermelha tracejada é o vosso objetivo.'],
+      'Evolução do dinheiro disponível para comprar casa — inclui contas à ordem, poupança, saldo Trade Republic e dinheiro da Trading 212 (conjunta). Exclui certificados de aforro, PPR, ações e outros investimentos de longo prazo. A linha vermelha tracejada é o vosso objetivo.'],
     ['chart-individual-time', 'Evolução Individual — Inês vs Dany',
       'Compara a evolução do patrimônio total de cada um ao longo do tempo. Útil para perceber diferenças nas estratégias de poupança.'],
     ['chart-monthly-delta', 'Variação Mensal do Patrimônio',
@@ -1994,7 +1997,8 @@ async function syncFromExcel() {
 
     // Dinheiro para casa individual do mês anterior (para o Ganho/Perda mensal), na definição atual
     const _antes = allData.filter(d => d.date < mesesCols[0].date).slice(-1)[0];
-    let prevCasa = _antes ? { ines: casaIndividual(_antes.assets, 'ines'), dany: casaIndividual(_antes.assets, 'dany') } : null;
+    let prevCasa = _antes ? { ines: casaIndividual(_antes.assets, 'ines'), dany: casaIndividual(_antes.assets, 'dany'), total: casaTotal(_antes.assets) } : null;
+    const assetsSincronizados = {};
     for (const mc of mesesCols) {
       const assets = {}, summary = {};
       const debugHits = [];
@@ -2045,9 +2049,16 @@ async function syncFromExcel() {
         ? { ines: r2t(casaI - prevCasa.ines), dany: r2t(casaD - prevCasa.dany) }
         : (summary['Ganho/Perda Casa Individual Mensal'] || { ines: null, dany: null });
 
+      const casaT = r2t(casaTotal(assets));
+      summary['Dinheiro total possivel casa'] = { ines: casaT, dany: null };
+      summary['Ganho/Perda Casa Total Mensal'] = prevCasa
+        ? { ines: r2t(casaT - prevCasa.total), dany: null }
+        : (summary['Ganho/Perda Casa Total Mensal'] || { ines: null, dany: null });
+
       const numAtivos = Object.keys(assets).length;
       if (numAtivos < 3) continue;
-      prevCasa = { ines: casaI, dany: casaD };
+      prevCasa = { ines: casaI, dany: casaD, total: casaT };
+      assetsSincronizados[mc.date] = assets;
 
       const jaExistia = datasExistentes.has(mc.date);
       const entradaAnterior = allData.find(d => d.date === mc.date);
@@ -2073,6 +2084,33 @@ async function syncFromExcel() {
       const { error } = await sb.from('entries').upsert({ date: mc.date, assets, summary }, { onConflict: 'date' });
       if (error) throw new Error(`Falha ao gravar ${mc.date} no Supabase: ${error.message}`);
       relatorio.push({ date: mc.date, novo: !jaExistia, diffs, debugHits, ci: mc.ci, cd: mc.cd });
+    }
+
+    // Recalcular as chaves de "casa" dos meses já gravados que não vieram deste sync, para a
+    // definição ser a mesma em todos os meses (Certificados de Aforro = investimento).
+    {
+      const r2h = n => Math.round(n * 100) / 100;
+      let ant = null;
+      for (const e of [...allData].sort((a, b) => a.date < b.date ? -1 : 1)) {
+        const a = assetsSincronizados[e.date] || e.assets || {};
+        const atual = { ines: casaIndividual(a, 'ines'), dany: casaIndividual(a, 'dany'), total: casaTotal(a) };
+        if (!assetsSincronizados[e.date] && e.summary) {
+          const sm = { ...e.summary };
+          const tot = sm['Total Individual'];
+          sm['Dinheiro possivel casa individual'] = { ines: r2h(atual.ines), dany: r2h(atual.dany) };
+          sm['Dinheiro total possivel casa'] = { ines: r2h(atual.total), dany: null };
+          if (tot) sm['Dinheiro investido individual (não possível casa)'] = { ines: r2h((tot.ines || 0) - atual.ines), dany: r2h((tot.dany || 0) - atual.dany) };
+          if (ant) {
+            sm['Ganho/Perda Casa Individual Mensal'] = { ines: r2h(atual.ines - ant.ines), dany: r2h(atual.dany - ant.dany) };
+            sm['Ganho/Perda Casa Total Mensal'] = { ines: r2h(atual.total - ant.total), dany: null };
+          }
+          if (JSON.stringify(sm) !== JSON.stringify(e.summary)) {
+            const { error: errR } = await sb.from('entries').upsert({ date: e.date, assets: e.assets, summary: sm, nota: e.nota || '' }, { onConflict: 'date' });
+            if (errR) throw new Error(`Falha ao atualizar ${e.date} no Supabase: ${errR.message}`);
+          }
+        }
+        ant = atual;
+      }
     }
 
     await fetchData();
