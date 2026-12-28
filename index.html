@@ -1089,8 +1089,8 @@
           <div class="form-group"><label>XTB — Inês</label><input type="number" id="f-xtb-ines" placeholder="0.00" step="0.01" inputmode="decimal"></div>
           <div class="form-group"><label>XTB — Dany</label><input type="number" id="f-xtb-dany" placeholder="0.00" step="0.01" inputmode="decimal"></div>
           <div class="form-group"><label>Trust Wallet — Dany</label><input type="number" id="f-trust-dany" placeholder="0.00" step="0.01" inputmode="decimal"></div>
-          <div class="form-group"><label>Trading 212 Investimento (conjunta, total)</label><input type="number" id="f-t212-inv" placeholder="0.00" step="0.01" inputmode="decimal"></div>
-          <div class="form-group"><label>Trading 212 Dinheiro (conjunta, total)</label><input type="number" id="f-t212-cash" placeholder="0.00" step="0.01" inputmode="decimal"></div>
+          <div class="form-group"><label>Trading 212 Investimento (conjunto)</label><input type="number" id="f-t212-inv" placeholder="0.00" step="0.01" inputmode="decimal"></div>
+          <div class="form-group"><label>Trading 212 Dinheiro (conjunto, para casa)</label><input type="number" id="f-t212-cash" placeholder="0.00" step="0.01" inputmode="decimal"></div>
           <div class="form-group"><label>CGD Pensões — Inês</label><input type="number" id="f-cgd-ines" placeholder="0.00" step="0.01" inputmode="decimal"></div>
         </div>
       </div>
@@ -1261,20 +1261,18 @@ function showInfo(title, desc) {
 }
 
 // ── Breakdown "Para Casa" / "Investido" (ativos que compõem o valor) ──
-// Contas conjuntas onde os dois investem: o valor total da conta é dividido 50/50 entre Inês e Dany
+// Trading 212: conta conjunta. Não pertence a nenhuma pessoa (não aparece nas abas Inês/Dany);
+// o valor total da conta guarda-se em 'ines' (como a Conta Conjunta). Conta no Total juntos;
+// o "Dinheiro" também conta como dinheiro para a casa.
 const JOINT_ASSETS = ['Trading 212 (Investimento)', 'Trading 212 (Dinheiro)'];
-const jointTag = k => JOINT_ASSETS.includes(k) ? ' <span style="opacity:.6;font-size:.85em">(conta conjunta · 50/50)</span>' : '';
-function splitJoint(total) {
-  if (total == null || isNaN(total)) return { ines: null, dany: null };
-  const ines = Math.round(total / 2 * 100) / 100;
-  return { ines, dany: Math.round((total - ines) * 100) / 100 };
-}
+const jointTag = k => JOINT_ASSETS.includes(k) ? ' <span style="opacity:.6;font-size:.85em">(conjunto)</span>' : '';
+const jointVal = a => (a?.ines || 0) + (a?.dany || 0); // tolera registos antigos divididos 50/50
 // Dinheiro "para casa" de uma pessoa (Certificados de Aforro contam como investimento)
 const casaIndividual = (assets, p) => CASA_ASSET_KEYS.reduce((t, k) => t + (assets?.[k]?.[p] || 0), 0);
-const CASA_ASSET_KEYS = ['Conta à Ordem', 'Conta Poupança', 'Trade Republic (Saldo)', 'Trading 212 (Dinheiro)'];
+const CASA_ASSET_KEYS = ['Conta à Ordem', 'Conta Poupança', 'Trade Republic (Saldo)'];
 const INVEST_ASSET_KEYS = {
-  ines: ['Certificados de Aforro', 'Trade Republic (Carteira)', 'PPR', 'Ações Accenture', 'XTB', 'Trading 212 (Investimento)', 'CGD Pensões'],
-  dany: ['Certificados de Aforro', 'Trade Republic (Carteira)', 'PPR', 'Ações Accenture', 'DEGIRO', 'XTB', 'Trust Wallet', 'Trading 212 (Investimento)']
+  ines: ['Certificados de Aforro', 'Trade Republic (Carteira)', 'PPR', 'Ações Accenture', 'XTB', 'CGD Pensões'],
+  dany: ['Certificados de Aforro', 'Trade Republic (Carteira)', 'PPR', 'Ações Accenture', 'DEGIRO', 'XTB', 'Trust Wallet']
 };
 
 function showCasaBreakdown(person) {
@@ -1334,7 +1332,7 @@ function initInfoButtons() {
     ['kpi-total', 'Patrimônio Total',
       'Soma de todos os ativos de Inês e Dany: contas, poupanças, certificados, investimentos e outros. É o valor bruto total do vosso patrimônio conjunto.'],
     ['kpi-casa', 'Patrimônio Líquido (Para Casa)',
-      'Dinheiro diretamente disponível para a compra de casa: contas à ordem + poupança + conta conjunta + certificados de aforro + saldo Trade Republic. Exclui investimentos de longo prazo como PPR, ações e carteira Trade Republic.'],
+      'Dinheiro diretamente disponível para a compra de casa: contas à ordem + poupança + saldo Trade Republic + dinheiro da Trading 212 (conjunta). Exclui investimentos de longo prazo como PPR, ações e carteira Trade Republic.'],
     ['kpi-ines', 'Total Inês',
       'Patrimônio total da Inês — soma de todos os seus ativos individuais e a sua parte nos ativos conjuntos.'],
     ['kpi-dany', 'Total Dany',
@@ -1349,11 +1347,11 @@ function initInfoButtons() {
       'Visão geral do patrimônio do Dany: total, quanto está destinado à casa, e a divisão entre dinheiro líquido (mobilizável) e investimentos de longo prazo.'],
     // ── Dashboard — sub-items das person cards ─────────────────
     ['dash-ines-liquido', 'Líquido — Inês',
-      'Dinheiro da Inês disponível para casa: contas à ordem + poupança + saldo Trade Republic + metade do dinheiro da Trading 212. Os certificados de aforro contam como investimento.'],
+      'Dinheiro da Inês disponível para casa: contas à ordem + poupança + saldo Trade Republic. Os certificados de aforro contam como investimento e a Trading 212 (conjunta) não entra aqui.'],
     ['dash-ines-investido', 'Investido — Inês',
       'Dinheiro da Inês em investimentos de longo prazo (PPR, ações Accenture, Trade Republic carteira, CGD Pensões). Não está facilmente acessível para a casa.'],
     ['dash-dany-liquido', 'Líquido — Dany',
-      'Dinheiro do Dany disponível para casa: contas à ordem + poupança + saldo Trade Republic + metade do dinheiro da Trading 212. Os certificados de aforro contam como investimento.'],
+      'Dinheiro do Dany disponível para casa: contas à ordem + poupança + saldo Trade Republic. Os certificados de aforro contam como investimento e a Trading 212 (conjunta) não entra aqui.'],
     ['dash-dany-investido', 'Investido — Dany',
       'Dinheiro do Dany em investimentos de longo prazo (PPR, ações, Trade Republic carteira, DEGIRO, XTB, Trust Wallet). Não está facilmente acessível para a casa.'],
     // ── Dashboard — savings rate card ─────────────────────────
@@ -1851,25 +1849,26 @@ async function saveEntry() {
     'DEGIRO':                   { ines: null,                  dany: v('f-degiro-dany') },
     'XTB':                      { ines: v('f-xtb-ines'),       dany: v('f-xtb-dany') },
     'Trust Wallet':             { ines: null,                  dany: v('f-trust-dany') },
-    'Trading 212 (Investimento)': splitJoint(v('f-t212-inv')),
-    'Trading 212 (Dinheiro)':     splitJoint(v('f-t212-cash')),
+    'Trading 212 (Investimento)': { ines: v('f-t212-inv'),     dany: null },
+    'Trading 212 (Dinheiro)':     { ines: v('f-t212-cash'),    dany: null },
     'CGD Pensões':              { ines: v('f-cgd-ines'),       dany: null }
   };
 
   // Calculate summaries
   // Nota: 'Conta Conjunta' é meramente informativa — não conta para nenhum
   // total (nem individual, nem geral/conjunto).
-  const INES_KEYS = ['Conta à Ordem','Conta Poupança','Certificados de Aforro','Trade Republic (Carteira)','Trade Republic (Saldo)','PPR','Ações Accenture','XTB','Trading 212 (Investimento)','Trading 212 (Dinheiro)','CGD Pensões'];
-  const DANY_KEYS = ['Conta à Ordem','Conta Poupança','Certificados de Aforro','Trade Republic (Carteira)','Trade Republic (Saldo)','PPR','Ações Accenture','DEGIRO','XTB','Trust Wallet','Trading 212 (Investimento)','Trading 212 (Dinheiro)'];
+  const INES_KEYS = ['Conta à Ordem','Conta Poupança','Certificados de Aforro','Trade Republic (Carteira)','Trade Republic (Saldo)','PPR','Ações Accenture','XTB','CGD Pensões'];
+  const DANY_KEYS = ['Conta à Ordem','Conta Poupança','Certificados de Aforro','Trade Republic (Carteira)','Trade Republic (Saldo)','PPR','Ações Accenture','DEGIRO','XTB','Trust Wallet'];
   const inesTotal = INES_KEYS.reduce((s,k) => s+(assets[k]?.ines||0), 0);
   const danyTotal = DANY_KEYS.reduce((s,k) => s+(assets[k]?.dany||0), 0);
   const casaInes = casaIndividual(assets, 'ines');
   const casaDany = casaIndividual(assets, 'dany');
+  const conjInv = jointVal(assets['Trading 212 (Investimento)']), conjCash = jointVal(assets['Trading 212 (Dinheiro)']);
 
   const summary = {
-    'Total juntos':                    { ines: inesTotal+danyTotal, dany: null },
+    'Total juntos':                    { ines: inesTotal+danyTotal+conjInv+conjCash, dany: null },
     'Total Individual':                { ines: inesTotal, dany: danyTotal },
-    'Dinheiro total possivel casa':    { ines: casaInes+casaDany, dany: null },
+    'Dinheiro total possivel casa':    { ines: casaInes+casaDany+conjCash, dany: null },
     'Dinheiro possivel casa individual':{ ines: casaInes, dany: casaDany }
   };
 
@@ -2023,9 +2022,8 @@ async function syncFromExcel() {
           const vdR = parseValor(row[mc.cd] || '', true);
           summary[nomeRaw] = { ines: viR, dany: vdR };
         } else if (JOINT_ASSETS.includes(nomeRaw)) {
-          // Conta conjunta: o Excel tem o total da conta numa só coluna → dividir 50/50
-          const totalConta = (vi ?? 0) + (vd ?? 0);
-          if (vi !== null || vd !== null) assets[nomeRaw] = splitJoint(totalConta);
+          // Conta conjunta: o Excel tem o total da conta numa só coluna; fica como valor conjunto
+          if (vi !== null || vd !== null) assets[nomeRaw] = { ines: (vi ?? 0) + (vd ?? 0), dany: null };
         } else if (vi !== null || vd !== null) {
           assets[normalizarAtivo(nomeRaw)] = { ines: vi, dany: vd };
         }
@@ -2034,12 +2032,12 @@ async function syncFromExcel() {
       // Totais calculados a partir dos ativos (as fórmulas do Excel têm erros: XTB contada 2×,
       // Trust Wallet e CGD Pensões esquecidas, Conta Conjunta somada). 'Conta Conjunta' é informativa.
       const r2t = n => Math.round(n * 100) / 100;
-      const somaPessoa = p => Object.entries(assets).filter(([k]) => k !== 'Conta Conjunta').reduce((t, [, v]) => t + (v[p] || 0), 0);
+      const somaPessoa = p => Object.entries(assets).filter(([k]) => k !== 'Conta Conjunta' && !JOINT_ASSETS.includes(k)).reduce((t, [, v]) => t + (v[p] || 0), 0);
       const totI = r2t(somaPessoa('ines')), totD = r2t(somaPessoa('dany'));
       summary['Total Individual'] = { ines: totI, dany: totD };
-      summary['Total juntos']     = { ines: r2t(totI + totD), dany: null };
-      // Secções individuais: "casa" = contas, poupança, TR saldo e Trading 212 dinheiro;
-      // tudo o resto (incl. Certificados de Aforro) é investimento.
+      summary['Total juntos']     = { ines: r2t(totI + totD + jointVal(assets['Trading 212 (Investimento)']) + jointVal(assets['Trading 212 (Dinheiro)'])), dany: null };
+      // Secções individuais: "casa" = contas, poupança e TR saldo; tudo o resto (incl. Certificados
+      // de Aforro) é investimento. A Trading 212 é conjunta e não entra nas secções individuais.
       const casaI = r2t(casaIndividual(assets, 'ines')), casaD = r2t(casaIndividual(assets, 'dany'));
       summary['Dinheiro possivel casa individual'] = { ines: casaI, dany: casaD };
       summary['Dinheiro investido individual (não possível casa)'] = { ines: r2t(totI - casaI), dany: r2t(totD - casaD) };
@@ -2239,7 +2237,7 @@ const ASSET_COLORS = {
   'Trust Wallet':'#ff9f43','Trading 212 (Investimento)':'#26c6da','Trading 212 (Dinheiro)':'#80deea','CGD Pensões':'#ff7eb3'
 };
 const ASSET_KEYS = Object.keys(ASSET_COLORS);
-const PERSON_ASSET_KEYS = ASSET_KEYS.filter(k => k !== 'Conta Conjunta');
+const PERSON_ASSET_KEYS = ASSET_KEYS.filter(k => k !== 'Conta Conjunta' && !JOINT_ASSETS.includes(k));
 
 // ── Dashboard ─────────────────────────────────────────────────
 function initDashboard() {
@@ -2502,20 +2500,22 @@ function initAtivos() {
   mkChart('chart-assets-bar',{ type:'bar', data:{ labels:bL, datasets:[{ label:'Inês', data:bI, backgroundColor:'rgba(255,101,132,.8)', borderRadius:4 },{ label:'Dany', data:bD, backgroundColor:'rgba(108,99,255,.8)', borderRadius:4 }]}, options:{...baseOpts, plugins:{...baseOpts.plugins, tooltip:{ mode:'index', callbacks:{ label: c=>' '+c.dataset.label+': '+fmt(c.raw) }}}}});
 
   const tbody=document.getElementById('asset-table-body'); tbody.innerHTML='';
-  let tI=0,tD=0;
+  let tI=0,tD=0,tJ=0;
   ASSET_KEYS.forEach(k=>{
     const isConjunta = k === 'Conta Conjunta';
-    const vi = isConjunta ? 0 : (assets[k]?.ines||0);
-    const vd = isConjunta ? 0 : (assets[k]?.dany||0);
+    const isJoint = JOINT_ASSETS.includes(k);
+    const vj = isJoint ? jointVal(assets[k]) : 0;   // Trading 212: valor conjunto, conta no total
+    const vi = (isConjunta || isJoint) ? 0 : (assets[k]?.ines||0);
+    const vd = (isConjunta || isJoint) ? 0 : (assets[k]?.dany||0);
     // 'Conta Conjunta' é apenas informativa — não entra em nenhum total.
     const vg = isConjunta ? ((assets[k]?.ines||0)+(assets[k]?.dany||0)) : 0;
-    if(!vi&&!vd&&!vg) return;
-    tI+=vi; tD+=vd;
+    if(!vi&&!vd&&!vg&&!vj) return;
+    tI+=vi; tD+=vd; tJ+=vj;
     const tr=document.createElement('tr');
-    tr.innerHTML=`<td><span class="asset-cat" style="background:${ASSET_COLORS[k]}"></span>${k}${isConjunta?' <span style="opacity:.6;font-size:.85em">(informativo)</span>':''}${jointTag(k)}</td><td style="text-align:right">${vi?fmt(vi):'—'}</td><td style="text-align:right">${vd?fmt(vd):'—'}</td><td style="text-align:right;font-weight:600">${fmt(vi+vd+vg)}</td>`;
+    tr.innerHTML=`<td><span class="asset-cat" style="background:${ASSET_COLORS[k]}"></span>${k}${isConjunta?' <span style="opacity:.6;font-size:.85em">(informativo)</span>':''}${jointTag(k)}</td><td style="text-align:right">${vi?fmt(vi):'—'}</td><td style="text-align:right">${vd?fmt(vd):'—'}</td><td style="text-align:right;font-weight:600">${fmt(vi+vd+vg+vj)}</td>`;
     tbody.appendChild(tr);
   });
-  const tr=document.createElement('tr'); tr.style.fontWeight='700'; tr.innerHTML=`<td>Total</td><td style="text-align:right;color:var(--ines)">${fmt(tI)}</td><td style="text-align:right;color:var(--dany)">${fmt(tD)}</td><td style="text-align:right">${fmt(tI+tD)}</td>`; tbody.appendChild(tr);
+  const tr=document.createElement('tr'); tr.style.fontWeight='700'; tr.innerHTML=`<td>Total</td><td style="text-align:right;color:var(--ines)">${fmt(tI)}</td><td style="text-align:right;color:var(--dany)">${fmt(tD)}</td><td style="text-align:right">${fmt(tI+tD+tJ)}</td>`; tbody.appendChild(tr);
   initPerformance();
 }
 
